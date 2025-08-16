@@ -1,0 +1,102 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AI Meeting Summarizer</title>
+  <!-- Link to external stylesheet -->
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <h2>AI Meeting Summarizer</h2>
+
+  <label>Upload transcript (.txt) or paste below:</label>
+  <input id="fileInput" type="file" accept=".txt" />
+  <textarea id="transcript" placeholder="Paste meeting transcript here..." rows="8"></textarea>
+
+  <label>Instruction / Prompt</label>
+  <input id="prompt" placeholder="e.g. Summarize in bullet points for executives" />
+
+  <button id="generate">Generate Summary</button>
+  <div id="status"></div>
+
+  <h3>Generated Summary (editable)</h3>
+  <div id="summary" class="summary" contenteditable="true">(generated summary appears here)</div>
+
+  <div style="margin-top:12px">
+    <label>Recipients (comma separated emails)</label>
+    <input id="recipients" placeholder="alice@example.com, bob@example.com" />
+    <label>Subject (optional)</label>
+    <input id="subject" placeholder="Meeting notes: Project X" />
+    <button id="send">Send Summary by Email</button>
+    <button id="download">Download Summary (.txt)</button>
+  </div>
+
+  <script>
+    const apiBase = 'http://localhost:5000/api';
+
+    document.getElementById('fileInput').addEventListener('change', async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const text = await f.text();
+      document.getElementById('transcript').value = text;
+    });
+
+    document.getElementById('generate').addEventListener('click', async () => {
+      const transcript = document.getElementById('transcript').value.trim();
+      const prompt = document.getElementById('prompt').value.trim();
+      if (!transcript || !prompt) { alert('Please provide both transcript and prompt'); return; }
+
+      setStatus('Generating...');
+      try {
+        const res = await fetch(`${apiBase}/summarize`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ transcript, prompt })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error || JSON.stringify(data));
+        document.getElementById('summary').innerText = data.summary;
+        setStatus('Summary generated. Edit if needed and share.');
+      } catch (err) {
+        console.error(err);
+        setStatus('Error while generating summary: ' + err.message);
+      }
+    });
+
+    document.getElementById('send').addEventListener('click', async () => {
+      const summary = document.getElementById('summary').innerHTML.trim();
+      const recipients = document.getElementById('recipients').value.trim();
+      const subject = document.getElementById('subject').value.trim();
+      if (!summary || !recipients) { alert('Summary and recipients are required'); return; }
+
+      setStatus('Sending email...');
+      try {
+        const res = await fetch(`${apiBase}/send`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ summary, recipients, subject })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error || JSON.stringify(data));
+        setStatus('Email sent successfully');
+      } catch (err) {
+        console.error(err);
+        setStatus('Error sending email: ' + err.message);
+      }
+    });
+
+    document.getElementById('download').addEventListener('click', () => {
+      const text = document.getElementById('summary').innerText;
+      const blob = new Blob([text], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'meeting-summary.txt';
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    function setStatus(msg){ document.getElementById('status').innerText = msg; }
+  </script>
+</body>
+</html>
